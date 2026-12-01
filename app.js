@@ -1,5 +1,5 @@
 /**
- * IT-PATH // Główny silnik aplikacji (Host + Gracz + Zegar + QR + Web Audio API + CSV)
+ * IT-PATH // Główny silnik aplikacji (Host + Gracz + Zegar + QR + Auto-Rejoin + Web Audio API + CSV)
  */
 
 (() => {
@@ -120,6 +120,17 @@
     return str;
   }
 
+  function isLocalOnlyOrigin() {
+    const proto = window.location.protocol;
+    const host = window.location.hostname;
+    return (
+      proto === "file:" ||
+      host === "localhost" ||
+      host === "127.0.0.1" ||
+      host === "::1"
+    );
+  }
+
   /* =========================================================================
      STAN APLIKACJI I CACHE DOM
      ========================================================================= */
@@ -152,7 +163,7 @@
     players: new Map(), // playerId -> { id, nick, isBot, connected, score, lastDelta, streak, maxStreak, correctCount }
     deck: [],
     currentIndex: -1,
-    currentQ: null, // { id, category, book, question, options[4], correct, explanation }
+    currentQ: null,
     roundAnswers: new Map(), // playerId -> { optionIndex, remainingMs }
     roundTotalMs: 20000,
     roundStartPerf: 0,
@@ -280,7 +291,10 @@
         const shareUrl = buildShareUrl(pin);
         $("host-join-url").textContent = shareUrl;
         renderHostQr(shareUrl, pin);
-        showToast("Lobby aktywne // PIN: " + formatPin(pin), "ok");
+        showToast("Utworzono lobby // PIN: " + formatPin(pin), "ok");
+      },
+      onChannelUpdate: (transportLabel) => {
+        $("host-channel-indicator").textContent = transportLabel;
       },
       onStatus: (type, text) => {
         setNetStatus(type, text);
@@ -356,8 +370,7 @@
     previewBtn.disabled = false;
     zoomBtn.disabled = false;
 
-    const isFileProtocol = window.location.protocol === "file:";
-    warnEl.classList.toggle("is-hidden", !isFileProtocol);
+    warnEl.classList.toggle("is-hidden", !isLocalOnlyOrigin());
   }
 
   function openQrModal() {
@@ -375,6 +388,28 @@
     if (!msg || typeof msg !== "object") return;
 
     if (msg.type === "JOIN") {
+      // Automatyczny powrót gracza po chwilowym zerwaniu sieci (np. wygaszenie telefonu)
+      if (state.players.has(playerId)) {
+        const existing = state.players.get(playerId);
+        existing.connected = true;
+        if (state.hostPhase === "LOBBY") {
+          broadcastLobbyUpdate();
+        } else if (state.hostPhase === "QUESTION" && state.currentQ && !state.roundAnswers.has(playerId)) {
+          const remainingMs = Math.max(1000, state.roundTotalMs - (performance.now() - state.roundStartPerf));
+          state.hostNet.sendTo(playerId, {
+            type: "START_QUESTION",
+            roundIndex: state.currentIndex,
+            totalQuestions: state.deck.length,
+            category: state.currentQ.category,
+            book: state.currentQ.book,
+            question: state.currentQ.question,
+            options: state.currentQ.options,
+            durationMs: remainingMs
+          });
+        }
+        return;
+      }
+
       const cleanNick = String(msg.nick || "Gracz").trim().slice(0, 18) || "Gracz";
 
       if (state.hostPhase !== "LOBBY") {
@@ -452,19 +487,23 @@
     }
   }
 
+  let lobbyUpdateTimer = null;
   function broadcastLobbyUpdate() {
     if (!state.hostNet) return;
-    const list = Array.from(state.players.values()).map((p) => ({
-      id: p.id,
-      nick: p.nick,
-      isBot: p.isBot
-    }));
-    state.hostNet.broadcast({
-      type: "LOBBY_UPDATE",
-      pin: state.hostPin,
-      count: list.length,
-      players: list
-    });
+    clearTimeout(lobbyUpdateTimer);
+    lobbyUpdateTimer = setTimeout(() => {
+      if (!state.hostNet || state.hostPhase !== "LOBBY") return;
+      const list = Array.from(state.players.values()).map((p) => ({
+        id: p.id,
+        nick: p.nick
+      }));
+      state.hostNet.broadcast({
+        type: "LOBBY_UPDATE",
+        pin: state.hostPin,
+        count: list.length,
+        players: list
+      });
+    }, 120);
   }
 
   function renderHostRoster() {
@@ -540,7 +579,7 @@
         streak: 0,
         maxStreak: 0,
         correctCount: 0,
-        botSkill: 0.62 + idx * 0.11 // zróżnicowany poziom botów
+        botSkill: 0.62 + idx * 0.11
       });
     });
     renderHostRoster();
@@ -579,7 +618,6 @@
     let selected = cfg.shuffleQuestions ? shuffleArray(cfg.pool) : cfg.pool.slice();
     selected = selected.slice(0, cfg.actualCount);
 
-    // Przygotuj talię z ewentualnym tasowaniem opcji A–D
     state.deck = selected.map((raw) => {
       if (!cfg.shuffleAnswers) {
         return { ...raw, options: raw.options.slice() };
@@ -599,7 +637,6 @@
     state.roundTotalMs = cfg.seconds * 1000;
     state.currentIndex = -1;
 
-    // Reset wyników graczy przed startem
     for (const p of state.players.values()) {
       p.score = 0;
       p.lastDelta = 0;
@@ -628,7 +665,6 @@
     state.roundStartPerf = performance.now();
     state.lastTickSec = null;
 
-    // Wypełnij widok pytania Hosta
     $("hq-tag").textContent = `${q.category.toUpperCase()} // BOOK ${q.book}`;
     $("hq-progress").textContent = `${pad2(state.currentIndex + 1)} / ${pad2(state.deck.length)}`;
     $("hq-question-text").textContent = q.question;
@@ -640,7 +676,6 @@
     updateLockedCounter();
     showView("hostQuestion");
 
-    // Wyślij pytanie do wszystkich graczy
     state.hostNet.broadcast({
       type: "START_QUESTION",
       roundIndex: state.currentIndex,
@@ -766,7 +801,6 @@
     const counts = [0, 0, 0, 0];
     let correctHits = 0;
 
-    // Oblicz punktację dla każdego gracza
     for (const p of state.players.values()) {
       const submission = state.roundAnswers.get(p.id);
       if (submission) {
@@ -796,25 +830,24 @@
     const rankMap = new Map();
     sorted.forEach((p, idx) => rankMap.set(p.id, idx + 1));
 
-    // Wyślij spersonalizowany wynik rundy do każdego podłączonego gracza
+    // 1 zbiorczy pakiet dla wszystkich graczy (zero limitu zapytań na przekaźniku 443)
+    const perPlayer = {};
     for (const p of state.players.values()) {
       if (p.isBot) continue;
       const sub = state.roundAnswers.get(p.id);
-      const isCorrect = Boolean(sub && sub.optionIndex === q.correct);
-      state.hostNet.sendTo(p.id, {
-        type: "ROUND_RESULT",
-        roundIndex: state.currentIndex,
-        isCorrect,
-        gained: p.lastDelta,
-        totalScore: p.score,
-        streak: p.streak,
-        rank: rankMap.get(p.id),
-        totalPlayers: sorted.length,
-        correctIndex: q.correct,
-        correctText: q.options[q.correct],
-        explanation: q.explanation
-      });
+      const isCorrect = sub && sub.optionIndex === q.correct ? 1 : 0;
+      perPlayer[p.id] = [isCorrect, p.lastDelta, p.score, p.streak, rankMap.get(p.id)];
     }
+
+    state.hostNet.broadcast({
+      type: "ROUND_RESULT_ALL",
+      roundIndex: state.currentIndex,
+      totalPlayers: sorted.length,
+      correctIndex: q.correct,
+      correctText: q.options[q.correct],
+      explanation: q.explanation,
+      results: perPlayer
+    });
 
     renderHostRoundResult(q, counts, correctHits);
     showView("hostResult");
@@ -831,7 +864,6 @@
     $("hr-question-recap").textContent = q.question;
     $("hr-explanation-text").textContent = `${LETTERS[q.correct]}) ${q.options[q.correct]} — ${q.explanation}`;
 
-    // Słupki wykresu + podświetlenie opcji A-D
     for (let i = 0; i < 4; i++) {
       const col = $("hr-col-" + i);
       const bar = $("hr-bar-" + i);
@@ -843,7 +875,6 @@
       countEl.textContent = String(counts[i]);
       col.classList.toggle("is-correct-col", isWinner);
 
-      // Reset przed animacją wysokości
       bar.style.height = "0%";
       requestAnimationFrame(() => {
         const pctHeight = counts[i] === 0 ? 0 : Math.max(10, Math.round((counts[i] / maxCount) * 100));
@@ -934,7 +965,6 @@
     const totalQ = Math.max(1, state.deck.length);
     const sorted = getSortedPlayers();
 
-    // Podium Top 3
     [1, 2, 3].forEach((place) => {
       const slot = $("podium-" + place);
       const p = sorted[place - 1];
@@ -954,7 +984,6 @@
       }
     });
 
-    // Pełna tabela klasy z polskimi ocenami 1–6
     const tbody = $("ho-table-body");
     tbody.innerHTML = "";
 
@@ -1008,10 +1037,13 @@
       };
     });
 
-    // Powiadom wszystkich graczy o zakończeniu sesji
+    const compactStandings = {};
+    standingsPayload.forEach((s) => {
+      compactStandings[s.id] = [s.rank, s.score, s.correctCount, s.totalQuestions, s.percent, s.grade];
+    });
     state.hostNet.broadcast({
       type: "GAME_OVER",
-      standings: standingsPayload
+      standingsMap: compactStandings
     });
 
     showView("hostGameOver");
@@ -1051,7 +1083,6 @@
       ].join(","));
     });
 
-    // UTF-8 BOM dla bezbłędnego otwierania polskich znaków w Excelu
     const csvContent = "\uFEFF" + rows.join("\r\n");
     const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
@@ -1070,7 +1101,6 @@
     sound.click();
     state.hostPhase = "LOBBY";
 
-    // Usuń rozłączonych graczy przed nową rundą w tym samym lobby
     for (const [id, p] of state.players.entries()) {
       if (!p.isBot && !p.connected) {
         state.players.delete(id);
@@ -1169,7 +1199,6 @@
 
     if (msg.type === "LOBBY_UPDATE") {
       $("pw-player-count").textContent = String(msg.count || 1);
-      // Zaktualizuj nick, jeśli Host dodał sufiks przy duplikacie
       if (Array.isArray(msg.players) && state.playerNet) {
         const me = msg.players.find((p) => p.id === state.playerNet.playerId);
         if (me) {
@@ -1191,6 +1220,11 @@
     }
 
     if (msg.type === "START_QUESTION") {
+      // Zabezpieczenie przed duplikatem tej samej rundy po reconnect
+      if (msg.roundIndex === state.playerRoundIndex && state.playerAnswered) {
+        return;
+      }
+
       stopPlayerTimer();
       state.playerRoundIndex = msg.roundIndex;
       state.playerAnswered = false;
@@ -1217,23 +1251,40 @@
       return;
     }
 
-    if (msg.type === "ROUND_RESULT") {
+    if (msg.type === "ROUND_RESULT" || msg.type === "ROUND_RESULT_ALL") {
       stopPlayerTimer();
 
-      const banner = $("pf-banner");
-      banner.classList.toggle("is-correct", Boolean(msg.isCorrect));
-      banner.classList.toggle("is-wrong", !msg.isCorrect);
+      let isCorrect = Boolean(msg.isCorrect);
+      let gained = msg.gained || 0;
+      let totalScore = msg.totalScore || 0;
+      let streak = msg.streak || 0;
+      let rank = msg.rank || "-";
 
-      $("pf-status").textContent = msg.isCorrect ? "CORRECT" : "WRONG";
-      $("pf-points").textContent = `+${msg.gained || 0} PTS`;
-      $("pf-rank").textContent = `#${msg.rank || "-"}`;
-      $("pf-total").textContent = String(msg.totalScore || 0);
-      $("pf-streak").textContent = `x${msg.streak || 0}`;
+      if (msg.type === "ROUND_RESULT_ALL" && msg.results && state.playerNet) {
+        const tuple = msg.results[state.playerNet.playerId];
+        if (Array.isArray(tuple)) {
+          isCorrect = Boolean(tuple[0]);
+          gained = tuple[1] || 0;
+          totalScore = tuple[2] || 0;
+          streak = tuple[3] || 0;
+          rank = tuple[4] || "-";
+        }
+      }
+
+      const banner = $("pf-banner");
+      banner.classList.toggle("is-correct", isCorrect);
+      banner.classList.toggle("is-wrong", !isCorrect);
+
+      $("pf-status").textContent = isCorrect ? "CORRECT" : "WRONG";
+      $("pf-points").textContent = `+${gained} PTS`;
+      $("pf-rank").textContent = `#${rank}`;
+      $("pf-total").textContent = String(totalScore);
+      $("pf-streak").textContent = `x${streak}`;
       $("pf-correct-answer").textContent =
         `${LETTERS[msg.correctIndex] || ""}) ${msg.correctText || ""}`;
       $("pf-explanation").textContent = msg.explanation || "";
 
-      if (msg.isCorrect) {
+      if (isCorrect) {
         sound.correct();
       } else {
         sound.wrong();
@@ -1248,9 +1299,13 @@
       sound.fanfare();
 
       const myId = state.playerNet ? state.playerNet.playerId : null;
-      const myRecord = Array.isArray(msg.standings)
-        ? msg.standings.find((s) => s.id === myId)
-        : null;
+      let myRecord = null;
+      if (msg.standingsMap && myId && Array.isArray(msg.standingsMap[myId])) {
+        const [rank, score, correctCount, totalQuestions, percent, grade] = msg.standingsMap[myId];
+        myRecord = { rank, score, correctCount, totalQuestions, percent, grade };
+      } else if (Array.isArray(msg.standings)) {
+        myRecord = msg.standings.find((s) => s.id === myId) || null;
+      }
 
       $("po-nick").textContent = state.playerNick;
       if (myRecord) {
@@ -1426,7 +1481,6 @@
      INICJALIZACJA EVENTÓW
      ========================================================================= */
   function bindEvents() {
-    // Topbar
     $("btn-mute").addEventListener("click", toggleMute);
     $("brand-home-btn").addEventListener("click", () => {
       if (state.activeView === "start") return;
@@ -1435,14 +1489,12 @@
       }
     });
 
-    // Ekran startowy
     $("input-pin").addEventListener("input", (e) => {
       e.target.value = e.target.value.replace(/\D/g, "").slice(0, 6);
     });
     $("form-join").addEventListener("submit", joinGameAsPlayer);
     $("btn-create-host").addEventListener("click", startHostLobby);
 
-    // Lobby Hosta + QR
     $("btn-qr-preview").addEventListener("click", openQrModal);
     $("btn-zoom-qr").addEventListener("click", openQrModal);
     $("btn-close-qr-modal").addEventListener("click", closeQrModal);
@@ -1457,7 +1509,6 @@
       $(id).addEventListener("change", updateHostDeckSummary);
     });
 
-    // Ekrany gry Hosta
     $("btn-host-skip-timer").addEventListener("click", concludeRound);
     $("btn-host-to-leaderboard").addEventListener("click", showHostLeaderboard);
     $("btn-host-next-question").addEventListener("click", startNextQuestion);
@@ -1465,7 +1516,6 @@
     $("btn-host-play-again").addEventListener("click", returnHostToLobby);
     $("btn-host-exit").addEventListener("click", resetToStart);
 
-    // Ekrany Gracza
     $("btn-player-leave").addEventListener("click", resetToStart);
     $("btn-player-home").addEventListener("click", resetToStart);
     document.querySelectorAll(".p-ans-btn").forEach((btn) => {
@@ -1474,7 +1524,6 @@
       });
     });
 
-    // Klawiatura
     document.addEventListener("keydown", handleKeyboardShortcuts);
   }
 
