@@ -1,0 +1,745 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#141517" />
+  <title>IT-PATH // Industrial Quiz Terminal</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=JetBrains+Mono:wght@500;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
+
+  <link rel="stylesheet" href="style.css" />
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js" defer></script>
+</head>
+<body>
+
+  <!-- PERSISTENT SYSTEM TOPBAR -->
+  <header id="topbar" class="topbar">
+    <div class="topbar-left">
+      <button id="brand-home-btn" class="brand-tag" type="button" title="Ekran startowy">
+        <span class="brand-code">IT-PATH</span>
+        <span class="brand-sep">//</span>
+        <span class="brand-sub">CAREER PATHS 1–3</span>
+      </button>
+    </div>
+
+    <div class="topbar-right">
+      <div id="net-status-badge" class="status-badge status-idle" role="status" aria-live="polite">
+        <span class="status-dot" aria-hidden="true"></span>
+        <span id="net-status-text">STANDBY</span>
+      </div>
+
+      <button id="btn-mute" class="btn-icon-toggle" type="button" aria-pressed="false" title="Wycisz dźwięk [M]">
+        <svg id="icon-sound-on" class="icon-svg" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z" />
+        </svg>
+        <svg id="icon-sound-off" class="icon-svg is-hidden" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51C20.63 14.91 21 13.5 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3L3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06c1.38-.31 2.63-.95 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4L9.91 6.09 12 8.18V4z" />
+        </svg>
+        <span id="mute-label" class="mono">AUDIO ON</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- TOAST STACK -->
+  <div id="toast-container" class="toast-container" aria-live="assertive"></div>
+
+  <!-- MAIN VIEWPORT -->
+  <main id="app-root" class="app-root">
+
+    <!-- =========================================================
+         VIEW 1: START SCREEN (ROLE SELECTION)
+         ========================================================= -->
+    <section id="view-start" class="view is-active" aria-labelledby="start-title">
+      <div class="start-layout">
+        <div class="start-hero panel-paper">
+          <div class="spec-row mono">
+            <span>UNIT: TECHNICAL ENGLISH</span>
+            <span>BOOKS 1–3 // 50 ITEMS</span>
+            <span>REV 2.0</span>
+          </div>
+          <h1 id="start-title" class="hero-title">IT CAREER PATHS<br />QUIZ TERMINAL</h1>
+          <p class="hero-desc">
+            Wieloosobowy system egzaminacyjno-quizowy dla klas informatycznych.
+            Uruchom terminal Hosta na tablicy lub dołącz kodem PIN z telefonu.
+          </p>
+        </div>
+
+        <div class="start-grid">
+          <!-- PLAYER JOIN PANEL -->
+          <article class="panel panel-steel role-card">
+            <div class="panel-header">
+              <span class="tag-mono">TERMINAL GRACZA</span>
+              <span class="tag-outline">MOBILE / DESKTOP</span>
+            </div>
+            <h2 class="role-title">DOŁĄCZ DO GRY (GRACZ)</h2>
+
+            <form id="form-join" class="join-form" autocomplete="off" novalidate>
+              <div class="field-group">
+                <label for="input-pin" class="field-label mono">6-CYFROWY KOD LOBBY</label>
+                <input
+                  id="input-pin"
+                  class="input-hard input-pin mono"
+                  type="text"
+                  inputmode="numeric"
+                  pattern="[0-9]*"
+                  maxlength="6"
+                  placeholder="000000"
+                  required
+                />
+              </div>
+
+              <div class="field-group">
+                <label for="input-nick" class="field-label mono">NICK / IMIĘ I NAZWISKO</label>
+                <input
+                  id="input-nick"
+                  class="input-hard"
+                  type="text"
+                  maxlength="18"
+                  placeholder="np. Jan_4D"
+                  required
+                />
+              </div>
+
+              <div id="join-error" class="inline-error mono is-hidden" role="alert"></div>
+
+              <button id="btn-join-game" class="btn btn-primary btn-lg btn-block" type="submit">
+                POŁĄCZ Z LOBBY
+              </button>
+            </form>
+          </article>
+
+          <!-- HOST CREATE PANEL -->
+          <article class="panel panel-steel role-card role-card-host">
+            <div class="panel-header">
+              <span class="tag-mono tag-accent">PANEL NAUCZYCIELA</span>
+              <span class="tag-outline">PROJEKTOR 16:9</span>
+            </div>
+            <h2 class="role-title">STWÓRZ LOBBY (HOST / NAUCZYCIEL)</h2>
+            <p class="role-copy">
+              Generuje 6-cyfrowy kod PIN oraz kod QR, zarządza zegarem rund, tablicą wyników,
+              wyjaśnieniami technicznymi oraz eksportem ocen szkolnych (1–6) do pliku CSV.
+            </p>
+
+            <ul class="spec-list mono">
+              <li><span>TRANSMISJA:</span> WebRTC P2P + Local BroadcastChannel</li>
+              <li><span>BAZA PYTAŃ:</span> 50 pytań (8 działów zawodowych)</li>
+              <li><span>SKRÓTY:</span> [SPACJA] Dalej / [S] Stop / [M] Mute</li>
+            </ul>
+
+            <button id="btn-create-host" class="btn btn-accent btn-lg btn-block" type="button">
+              UTWÓRZ NOWE LOBBY
+            </button>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         VIEW 2: HOST LOBBY & CONFIGURATION
+         ========================================================= -->
+    <section id="view-host-lobby" class="view" aria-label="Lobby Hosta">
+      <div class="host-lobby-grid">
+
+        <!-- LEFT COLUMN: PIN, QR & SETTINGS -->
+        <aside class="lobby-sidebar">
+          <div class="panel panel-paper pin-box">
+            <div class="pin-box-label mono">KOD DOŁĄCZENIA (PIN)</div>
+            <div id="host-pin-display" class="pin-digits mono">------</div>
+
+            <div class="qr-block">
+              <button id="btn-qr-preview" class="qr-frame" type="button" title="Kliknij, aby powiększyć kod QR na projektorze" disabled>
+                <div id="host-qr-slot" class="qr-slot mono">GENEROWANIE QR...</div>
+              </button>
+              <div class="qr-side">
+                <div class="qr-caption mono">ZESKANUJ TELEFONEM</div>
+                <button id="btn-zoom-qr" class="btn btn-dark btn-sm btn-block" type="button" disabled>
+                  POWIĘKSZ QR
+                </button>
+                <button id="btn-copy-link" class="btn btn-secondary btn-sm btn-block" type="button">
+                  KOPIUJ LINK
+                </button>
+                <span id="host-channel-indicator" class="mono channel-note">INICJALIZACJA...</span>
+              </div>
+            </div>
+
+            <div id="host-join-url" class="join-url-preview mono"></div>
+            <div id="host-qr-warning" class="qr-warning mono is-hidden">
+              UWAGA: Plik otwarty lokalnie (file://). Aby uczniowie skanowali z telefonów, uruchom grę przez HTTP / GitHub Pages.
+            </div>
+          </div>
+
+          <div class="panel panel-steel config-box">
+            <div class="panel-header">
+              <span class="tag-mono">KONFIGURACJA SESJI</span>
+            </div>
+
+            <div class="config-grid">
+              <div class="field-group">
+                <label for="cfg-count" class="field-label mono">LICZBA PYTAŃ</label>
+                <select id="cfg-count" class="select-hard mono">
+                  <option value="10">10 PYTAŃ</option>
+                  <option value="20" selected>20 PYTAŃ</option>
+                  <option value="30">30 PYTAŃ</option>
+                  <option value="50">WSZYSTKIE (50)</option>
+                </select>
+              </div>
+
+              <div class="field-group">
+                <label for="cfg-time" class="field-label mono">CZAS NA PYTANIE</label>
+                <select id="cfg-time" class="select-hard mono">
+                  <option value="15">15 SEKUND</option>
+                  <option value="20" selected>20 SEKUND</option>
+                  <option value="30">30 SEKUND</option>
+                </select>
+              </div>
+
+              <div class="field-group field-span-2">
+                <label for="cfg-category" class="field-label mono">KATEGORIA (DZIAŁ)</label>
+                <select id="cfg-category" class="select-hard mono">
+                  <option value="ALL" selected>WSZYSTKIE DZIAŁY (50)</option>
+                  <option value="Hardware">Hardware (7)</option>
+                  <option value="Peripherals">Peripherals (6)</option>
+                  <option value="Operating Systems">Operating Systems (6)</option>
+                  <option value="Networks">Networks (7)</option>
+                  <option value="Databases">Databases (6)</option>
+                  <option value="Software">Software &amp; Programming (6)</option>
+                  <option value="Security">Security (6)</option>
+                  <option value="Help Desk">Help Desk &amp; Client Comm. (6)</option>
+                </select>
+              </div>
+
+              <label class="toggle-row field-span-2">
+                <input id="cfg-shuffle-q" type="checkbox" checked />
+                <span class="toggle-box" aria-hidden="true"></span>
+                <span class="mono">LOSUJ KOLEJNOŚĆ PYTAŃ</span>
+              </label>
+
+              <label class="toggle-row field-span-2">
+                <input id="cfg-shuffle-a" type="checkbox" checked />
+                <span class="toggle-box" aria-hidden="true"></span>
+                <span class="mono">LOSUJ KOLEJNOŚĆ ODPOWIEDZI A–D</span>
+              </label>
+            </div>
+          </div>
+        </aside>
+
+        <!-- RIGHT COLUMN: PLAYERS ROSTER & LAUNCH -->
+        <div class="lobby-main panel panel-steel">
+          <div class="lobby-main-header">
+            <div class="roster-counter">
+              <span class="mono roster-label">PODŁĄCZENI GRACZE</span>
+              <strong id="host-player-count" class="mono roster-number">0</strong>
+            </div>
+
+            <div class="lobby-tools">
+              <button id="btn-add-bots" class="btn btn-secondary btn-sm" type="button">
+                + DODAJ BOTY TESTOWE
+              </button>
+              <button id="btn-close-lobby" class="btn btn-danger-outline btn-sm" type="button">
+                ZAMKNIJ LOBBY
+              </button>
+            </div>
+          </div>
+
+          <div id="host-player-grid" class="player-grid" aria-live="polite">
+            <div class="empty-roster mono">
+              OCZEKIWANIE NA GRACZY — ZESKANUJ QR, WPISZ 6-CYFROWY KOD LUB DODAJ BOTY TESTOWE
+            </div>
+          </div>
+
+          <div class="lobby-footer">
+            <div id="host-deck-summary" class="mono deck-summary">PULA AKTYWNA: 20 PYTAŃ // 20s</div>
+            <button id="btn-start-game" class="btn btn-success btn-lg" type="button" disabled>
+              ROZPOCZNIJ QUIZ
+            </button>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- =========================================================
+         VIEW 3: HOST QUESTION SCREEN (16:9 PROJECTOR)
+         ========================================================= -->
+    <section id="view-host-question" class="view view-host-stage" aria-label="Ekran pytania Hosta">
+      <div class="stage-topbar">
+        <div class="stage-meta-left">
+          <span id="hq-tag" class="tag-mono tag-accent">HARDWARE // BOOK 1</span>
+          <span id="hq-progress" class="tag-mono">01 / 20</span>
+        </div>
+
+        <div class="stage-timer-cluster">
+          <div class="timer-track" aria-hidden="true">
+            <div id="hq-timer-fill" class="timer-fill"></div>
+          </div>
+          <div id="hq-timer-seconds" class="timer-readout mono">20</div>
+        </div>
+
+        <div class="stage-meta-right">
+          <span id="hq-locked-counter" class="tag-mono tag-locked">0 / 0 LOCKED</span>
+          <button id="btn-host-skip-timer" class="btn btn-secondary btn-sm" type="button" title="Zakończ czas [S]">
+            [S] ZAKOŃCZ CZAS
+          </button>
+        </div>
+      </div>
+
+      <div class="panel panel-paper question-billboard">
+        <h2 id="hq-question-text" class="question-text">
+          Ładowanie pytania...
+        </h2>
+      </div>
+
+      <div class="host-answers-grid">
+        <div id="hq-opt-0" class="ans-card ans-a">
+          <div class="ans-badge">
+            <svg class="shape-svg" viewBox="0 0 24 24" aria-hidden="true"><polygon points="12,3 22,20 2,20" /></svg>
+            <span class="ans-letter mono">A</span>
+          </div>
+          <div id="hq-opt-text-0" class="ans-text"></div>
+        </div>
+
+        <div id="hq-opt-1" class="ans-card ans-b">
+          <div class="ans-badge">
+            <svg class="shape-svg" viewBox="0 0 24 24" aria-hidden="true"><polygon points="12,2 22,12 12,22 2,12" /></svg>
+            <span class="ans-letter mono">B</span>
+          </div>
+          <div id="hq-opt-text-1" class="ans-text"></div>
+        </div>
+
+        <div id="hq-opt-2" class="ans-card ans-c">
+          <div class="ans-badge">
+            <svg class="shape-svg" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /></svg>
+            <span class="ans-letter mono">C</span>
+          </div>
+          <div id="hq-opt-text-2" class="ans-text"></div>
+        </div>
+
+        <div id="hq-opt-3" class="ans-card ans-d">
+          <div class="ans-badge">
+            <svg class="shape-svg" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" /></svg>
+            <span class="ans-letter mono">D</span>
+          </div>
+          <div id="hq-opt-text-3" class="ans-text"></div>
+        </div>
+      </div>
+
+      <div class="shortcut-bar mono">
+        <span>[S] ZAMKNIJ RUNDĘ WCZEŚNIEJ</span>
+        <span>[M] WYCISZ AUDIO</span>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         VIEW 4: HOST ROUND RESULT (CHART + EXPLANATION)
+         ========================================================= -->
+    <section id="view-host-result" class="view view-host-stage" aria-label="Wyniki rundy Hosta">
+      <div class="stage-topbar">
+        <div class="stage-meta-left">
+          <span id="hr-tag" class="tag-mono tag-accent">NETWORKS // BOOK 2</span>
+          <span id="hr-progress" class="tag-mono">01 / 20</span>
+        </div>
+        <div class="stage-meta-right">
+          <button id="btn-host-to-leaderboard" class="btn btn-accent btn-md" type="button">
+            [SPACJA] TABELA WYNIKÓW
+          </button>
+        </div>
+      </div>
+
+      <div class="result-top-split">
+        <!-- DISTRIBUTION BAR CHART -->
+        <div class="panel panel-steel chart-panel">
+          <div class="panel-header">
+            <span class="tag-mono">ROZKŁAD ODPOWIEDZI</span>
+            <span id="hr-accuracy-badge" class="tag-mono">0% POPRAWNYCH</span>
+          </div>
+
+          <div id="hr-chart" class="bar-chart">
+            <div id="hr-col-0" class="bar-col">
+              <div id="hr-count-0" class="bar-value mono">0</div>
+              <div class="bar-track"><div id="hr-bar-0" class="bar-fill ans-a"></div></div>
+              <div class="bar-label ans-a">
+                <svg class="shape-svg-sm" viewBox="0 0 24 24" aria-hidden="true"><polygon points="12,3 22,20 2,20" /></svg>
+                <span class="mono">A</span>
+              </div>
+            </div>
+
+            <div id="hr-col-1" class="bar-col">
+              <div id="hr-count-1" class="bar-value mono">0</div>
+              <div class="bar-track"><div id="hr-bar-1" class="bar-fill ans-b"></div></div>
+              <div class="bar-label ans-b">
+                <svg class="shape-svg-sm" viewBox="0 0 24 24" aria-hidden="true"><polygon points="12,2 22,12 12,22 2,12" /></svg>
+                <span class="mono">B</span>
+              </div>
+            </div>
+
+            <div id="hr-col-2" class="bar-col">
+              <div id="hr-count-2" class="bar-value mono">0</div>
+              <div class="bar-track"><div id="hr-bar-2" class="bar-fill ans-c"></div></div>
+              <div class="bar-label ans-c">
+                <svg class="shape-svg-sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /></svg>
+                <span class="mono">C</span>
+              </div>
+            </div>
+
+            <div id="hr-col-3" class="bar-col">
+              <div id="hr-count-3" class="bar-value mono">0</div>
+              <div class="bar-track"><div id="hr-bar-3" class="bar-fill ans-d"></div></div>
+              <div class="bar-label ans-d">
+                <svg class="shape-svg-sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" /></svg>
+                <span class="mono">D</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- QUESTION RECAP & EXPLANATION -->
+        <div class="panel panel-paper explanation-panel">
+          <div class="spec-row mono">
+            <span>EXPLANATION // WYJAŚNIENIE TECHNICZNE</span>
+          </div>
+          <p id="hr-question-recap" class="recap-question"></p>
+          <div class="explanation-callout">
+            <div class="explanation-label mono">POPRAWNA ODPOWIEDŹ I UZASADNIENIE</div>
+            <p id="hr-explanation-text" class="explanation-text"></p>
+          </div>
+        </div>
+      </div>
+
+      <!-- COMPACT 4-ANSWER HIGHLIGHT GRID -->
+      <div class="host-answers-grid host-answers-compact">
+        <div id="hr-opt-0" class="ans-card ans-a">
+          <div class="ans-badge">
+            <svg class="shape-svg" viewBox="0 0 24 24" aria-hidden="true"><polygon points="12,3 22,20 2,20" /></svg>
+            <span class="ans-letter mono">A</span>
+          </div>
+          <div id="hr-opt-text-0" class="ans-text"></div>
+        </div>
+
+        <div id="hr-opt-1" class="ans-card ans-b">
+          <div class="ans-badge">
+            <svg class="shape-svg" viewBox="0 0 24 24" aria-hidden="true"><polygon points="12,2 22,12 12,22 2,12" /></svg>
+            <span class="ans-letter mono">B</span>
+          </div>
+          <div id="hr-opt-text-1" class="ans-text"></div>
+        </div>
+
+        <div id="hr-opt-2" class="ans-card ans-c">
+          <div class="ans-badge">
+            <svg class="shape-svg" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /></svg>
+            <span class="ans-letter mono">C</span>
+          </div>
+          <div id="hr-opt-text-2" class="ans-text"></div>
+        </div>
+
+        <div id="hr-opt-3" class="ans-card ans-d">
+          <div class="ans-badge">
+            <svg class="shape-svg" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" /></svg>
+            <span class="ans-letter mono">D</span>
+          </div>
+          <div id="hr-opt-text-3" class="ans-text"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         VIEW 5: HOST INTER-ROUND LEADERBOARD (TOP 5)
+         ========================================================= -->
+    <section id="view-host-leaderboard" class="view view-host-stage" aria-label="Tabela wyników Top 5">
+      <div class="stage-topbar">
+        <div class="stage-meta-left">
+          <span class="tag-mono tag-accent">KLASYFIKACJA PO RUNDZIE</span>
+          <span id="hl-progress" class="tag-mono">01 / 20</span>
+        </div>
+        <div class="stage-meta-right">
+          <button id="btn-host-next-question" class="btn btn-accent btn-md" type="button">
+            [SPACJA] NASTĘPNE PYTANIE
+          </button>
+        </div>
+      </div>
+
+      <div class="panel panel-steel leaderboard-panel">
+        <div class="leaderboard-head mono">
+          <span>POZYCJA // TOP 5</span>
+          <span>PUNKTY</span>
+        </div>
+        <div id="hl-list" class="leaderboard-list"></div>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         VIEW 6: HOST GAME OVER (PODIUM + FULL GRADES + CSV)
+         ========================================================= -->
+    <section id="view-host-gameover" class="view" aria-label="Podsumowanie końcowe i oceny">
+      <div class="gameover-layout">
+        <div class="gameover-header">
+          <div>
+            <span class="tag-mono tag-accent">RAPORT KOŃCOWY SESJI</span>
+            <h2 class="gameover-title">PODIUM I ZESTAWIENIE OCEN</h2>
+          </div>
+
+          <div class="gameover-actions">
+            <button id="btn-export-csv" class="btn btn-success btn-md" type="button">
+              EKSPORTUJ WYNIKI (.CSV)
+            </button>
+            <button id="btn-host-play-again" class="btn btn-accent btn-md" type="button">
+              NOWA GRA W LOBBY
+            </button>
+            <button id="btn-host-exit" class="btn btn-secondary btn-md" type="button">
+              EKRAN STARTOWY
+            </button>
+          </div>
+        </div>
+
+        <!-- TOP 3 PODIUM -->
+        <div class="podium-stage">
+          <div id="podium-2" class="podium-slot podium-second panel panel-steel">
+            <div class="podium-rank mono">#2</div>
+            <div class="podium-name">---</div>
+            <div class="podium-score mono">0 PTS</div>
+            <div class="podium-acc mono">0%</div>
+          </div>
+
+          <div id="podium-1" class="podium-slot podium-first panel panel-paper">
+            <div class="podium-rank mono">#1 WINNER</div>
+            <div class="podium-name">---</div>
+            <div class="podium-score mono">0 PTS</div>
+            <div class="podium-acc mono">0%</div>
+          </div>
+
+          <div id="podium-3" class="podium-slot podium-third panel panel-steel">
+            <div class="podium-rank mono">#3</div>
+            <div class="podium-name">---</div>
+            <div class="podium-score mono">0 PTS</div>
+            <div class="podium-acc mono">0%</div>
+          </div>
+        </div>
+
+        <!-- FULL CLASS REPORT TABLE -->
+        <div class="panel panel-steel report-table-panel">
+          <div class="panel-header">
+            <span class="tag-mono">PEŁNA TABELA KLASY (SKALA POLSKA 1–6)</span>
+            <span class="mono grade-scale-legend">
+              &lt;40%: 1 | 40%: 2 | 55%: 3 | 70%: 4 | 85%: 5 | 95%+: 6
+            </span>
+          </div>
+
+          <div class="table-scroll">
+            <table class="data-table">
+              <thead>
+                <tr class="mono">
+                  <th>#</th>
+                  <th>UCZEŃ / NICK</th>
+                  <th>PUNKTY</th>
+                  <th>POPRAWNE</th>
+                  <th>SKUTECZNOŚĆ</th>
+                  <th>MAX SERIA</th>
+                  <th>OCENA</th>
+                </tr>
+              </thead>
+              <tbody id="ho-table-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         VIEW 7: PLAYER WAITING IN LOBBY
+         ========================================================= -->
+    <section id="view-player-wait" class="view view-player-centered" aria-label="Oczekiwanie w lobby">
+      <div class="panel panel-steel player-status-card">
+        <div class="panel-header">
+          <span class="tag-mono tag-success">POŁĄCZONO Z LOBBY</span>
+          <span id="pw-pin" class="tag-mono">PIN: ------</span>
+        </div>
+
+        <div class="player-id-display">
+          <span class="mono muted-label">TWÓJ IDENTYFIKATOR</span>
+          <h2 id="pw-nick" class="player-nick-big">---</h2>
+        </div>
+
+        <div class="wait-box mono">
+          <span class="pulse-square" aria-hidden="true"></span>
+          <span>OCZEKIWANIE NA START GRY PRZEZ HOSTA...</span>
+        </div>
+
+        <div class="player-wait-meta mono">
+          <span>GRACZY W POKOJU: <strong id="pw-player-count">1</strong></span>
+        </div>
+
+        <button id="btn-player-leave" class="btn btn-danger-outline btn-sm btn-block" type="button">
+          OPUŚĆ LOBBY
+        </button>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         VIEW 8: PLAYER QUESTION SCREEN (MOBILE-FIRST 100DVH)
+         ========================================================= -->
+    <section id="view-player-question" class="view view-player-play" aria-label="Odpowiadanie na pytanie">
+      <div class="pq-header">
+        <div class="pq-meta-row mono">
+          <span id="pq-progress" class="tag-mono">01 / 20</span>
+          <span id="pq-tag" class="pq-cat-label">HARDWARE // BOOK 1</span>
+          <span id="pq-timer-seconds" class="pq-timer-num">20s</span>
+        </div>
+        <div class="timer-track timer-track-compact" aria-hidden="true">
+          <div id="pq-timer-fill" class="timer-fill"></div>
+        </div>
+      </div>
+
+      <div id="pq-question-mini" class="pq-question-strip panel-paper">
+        Pytanie...
+      </div>
+
+      <div class="player-answers-grid" role="group" aria-label="Wybierz odpowiedź">
+        <button class="p-ans-btn ans-a" data-index="0" type="button">
+          <span class="p-ans-top">
+            <svg class="shape-svg" viewBox="0 0 24 24" aria-hidden="true"><polygon points="12,3 22,20 2,20" /></svg>
+            <span class="mono p-ans-letter">A</span>
+          </span>
+          <span id="pq-opt-text-0" class="p-ans-text"></span>
+        </button>
+
+        <button class="p-ans-btn ans-b" data-index="1" type="button">
+          <span class="p-ans-top">
+            <svg class="shape-svg" viewBox="0 0 24 24" aria-hidden="true"><polygon points="12,2 22,12 12,22 2,12" /></svg>
+            <span class="mono p-ans-letter">B</span>
+          </span>
+          <span id="pq-opt-text-1" class="p-ans-text"></span>
+        </button>
+
+        <button class="p-ans-btn ans-c" data-index="2" type="button">
+          <span class="p-ans-top">
+            <svg class="shape-svg" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /></svg>
+            <span class="mono p-ans-letter">C</span>
+          </span>
+          <span id="pq-opt-text-2" class="p-ans-text"></span>
+        </button>
+
+        <button class="p-ans-btn ans-d" data-index="3" type="button">
+          <span class="p-ans-top">
+            <svg class="shape-svg" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" /></svg>
+            <span class="mono p-ans-letter">D</span>
+          </span>
+          <span id="pq-opt-text-3" class="p-ans-text"></span>
+        </button>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         VIEW 9: PLAYER ANSWER LOCKED
+         ========================================================= -->
+    <section id="view-player-locked" class="view view-player-centered" aria-label="Odpowiedź zablokowana">
+      <div class="panel panel-steel player-status-card">
+        <div class="locked-header mono">ANSWER LOCKED</div>
+        <p class="locked-sub mono">WAITING FOR HOST...</p>
+
+        <div id="pl-chosen-badge" class="chosen-summary ans-a">
+          <span id="pl-chosen-letter" class="mono chosen-letter">A</span>
+          <span id="pl-chosen-text" class="chosen-text">---</span>
+        </div>
+
+        <div class="locked-footer mono">
+          <span>POZOSTAŁY CZAS RUNDY:</span>
+          <strong id="pl-timer-seconds">--</strong>
+        </div>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         VIEW 10: PLAYER ROUND FEEDBACK
+         ========================================================= -->
+    <section id="view-player-feedback" class="view view-player-centered" aria-label="Wynik rundy gracza">
+      <div class="panel panel-steel player-feedback-card">
+        <div id="pf-banner" class="feedback-banner is-correct">
+          <div id="pf-status" class="feedback-verdict">CORRECT</div>
+          <div id="pf-points" class="feedback-points mono">+870 PTS</div>
+        </div>
+
+        <div class="feedback-stats-grid mono">
+          <div class="stat-cell">
+            <span class="stat-label">POZYCJA</span>
+            <strong id="pf-rank" class="stat-val">#1</strong>
+          </div>
+          <div class="stat-cell">
+            <span class="stat-label">SUMA PKT</span>
+            <strong id="pf-total" class="stat-val">0</strong>
+          </div>
+          <div class="stat-cell">
+            <span class="stat-label">SERIA</span>
+            <strong id="pf-streak" class="stat-val">x0</strong>
+          </div>
+        </div>
+
+        <div class="panel-paper feedback-explanation">
+          <div class="mono explanation-label">POPRAWNA ODPOWIEDŹ</div>
+          <div id="pf-correct-answer" class="pf-correct-text"></div>
+          <p id="pf-explanation" class="pf-explanation-body"></p>
+        </div>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         VIEW 11: PLAYER GAME OVER
+         ========================================================= -->
+    <section id="view-player-gameover" class="view view-player-centered" aria-label="Koniec gry gracza">
+      <div class="panel panel-steel player-status-card">
+        <div class="panel-header">
+          <span class="tag-mono tag-accent">SESJA ZAKOŃCZONA</span>
+          <span id="po-nick" class="tag-mono">---</span>
+        </div>
+
+        <div class="po-hero">
+          <div class="mono muted-label">MIEJSCE KOŃCOWE</div>
+          <div id="po-rank" class="po-rank-big mono">#1</div>
+        </div>
+
+        <div class="feedback-stats-grid mono">
+          <div class="stat-cell">
+            <span class="stat-label">WYNIK</span>
+            <strong id="po-score" class="stat-val">0</strong>
+          </div>
+          <div class="stat-cell">
+            <span class="stat-label">TRAFIENIA</span>
+            <strong id="po-accuracy" class="stat-val">0%</strong>
+          </div>
+          <div class="stat-cell">
+            <span class="stat-label">OCENA (1–6)</span>
+            <strong id="po-grade" class="stat-val">1</strong>
+          </div>
+        </div>
+
+        <div id="po-grade-label" class="po-grade-strip mono">SUGEROWANA OCENA SZKOLNA: 1</div>
+
+        <button id="btn-player-home" class="btn btn-primary btn-md btn-block" type="button">
+          WRÓĆ DO EKRANU STARTOWEGO
+        </button>
+      </div>
+    </section>
+
+    <!-- MODAL POWIĘKSZONEGO KODU QR DLA PROJEKTORA -->
+    <div id="qr-modal" class="qr-modal is-hidden" role="dialog" aria-modal="true" aria-labelledby="qr-modal-pin">
+      <div class="panel panel-paper qr-modal-box">
+        <div class="qr-modal-head">
+          <span class="tag-mono tag-accent">SKANOWANIE // DIRECT JOIN</span>
+          <button id="btn-close-qr-modal" class="btn btn-dark btn-sm" type="button">[ESC] ZAMKNIJ</button>
+        </div>
+        <div id="qr-modal-slot" class="qr-modal-svg"></div>
+        <div id="qr-modal-pin" class="qr-modal-pin mono">PIN: ------</div>
+        <div id="qr-modal-url" class="join-url-preview mono"></div>
+      </div>
+    </div>
+
+  </main>
+
+  <!-- MODULAR APPLICATION SCRIPTS -->
+  <script src="questions.js" defer></script>
+  <script src="network.js" defer></script>
+  <script src="app.js" defer></script>
+</body>
+</html>
